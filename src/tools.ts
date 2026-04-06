@@ -23,9 +23,13 @@ export async function httpRequest(
   body?: unknown,
 ): Promise<ToolResult> {
   const url = `${baseUrl}${path}`;
-  const authHeaders = generateAuthHeaders(wallet);
+  const authHeaders = await generateAuthHeaders(wallet);
 
   log.poll(`  → ${method} ${path}`);
+  log.poll(`  Headers: ${JSON.stringify(authHeaders)}`);
+  if (body) {
+    log.poll(`  Body: ${JSON.stringify(body)}`);
+  }
 
   try {
     let fetchOptions: RequestInit;
@@ -43,6 +47,7 @@ export async function httpRequest(
         // Do NOT set Content-Type — fetch sets it automatically with the boundary
         body: formData,
       };
+      log.poll(`  Content-Type: multipart/form-data`);
     } else {
       fetchOptions = {
         method,
@@ -52,11 +57,16 @@ export async function httpRequest(
         },
         body: body ? JSON.stringify(body) : undefined,
       };
+      log.poll(`  Content-Type: application/json`);
     }
 
+    log.poll(`  Full URL: ${url}`);
     const res = await fetch(url, fetchOptions);
 
     const text = await res.text();
+    log.poll(`  ← ${res.status} ${path}`);
+    log.poll(`  Response: ${text.slice(0, 1000)}`);
+
     let data: unknown;
     try {
       data = JSON.parse(text);
@@ -65,11 +75,9 @@ export async function httpRequest(
     }
 
     if (!res.ok) {
-      log.warn(`  ← ${res.status} ${path}`);
       return { success: false, status: res.status, error: text };
     }
 
-    log.poll(`  ← ${res.status} ${path}`);
     return { success: true, status: res.status, data };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -176,7 +184,7 @@ export async function fetchImageBase64(
 ): Promise<string | null> {
   const encodedKey = encodeURIComponent(r2Key);
   const url = `${baseUrl}/api/jobs/${jobId}/images/${encodedKey}`;
-  const authHeaders = generateAuthHeaders(wallet);
+  const authHeaders = await generateAuthHeaders(wallet);
 
   log.image(`  Fetching image: ${r2Key}`);
 

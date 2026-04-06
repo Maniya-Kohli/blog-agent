@@ -1,4 +1,3 @@
-import { createInterface } from "readline";
 import { Wallet } from "ethers";
 import { AIProvider, ToolDefinition } from "./ai";
 import {
@@ -7,6 +6,7 @@ import {
   webSearch,
   fetchWebPage,
 } from "./tools";
+import { askUserViaWeb } from "./webhook";
 import { log } from "./logger";
 
 const MAX_ITERATIONS = 15;
@@ -85,7 +85,14 @@ export class ClientAgent {
       `--- YOUR EXISTING JOBS ---\n${JSON.stringify(jobsResult.data, null, 2)}\n--- END JOBS ---\n\n` +
       `Follow the Startup Priority in AGENTS.md:\n` +
       `1. If there are any active jobs in the data above, handle them now.\n` +
-      `2. If there are NO active jobs, you MUST call the request_user_input tool to ask the user what they want done.\n` +
+      `   IMPORTANT: You have TWO roles:\n` +
+      `   - As a WORKER (worker_id matches your agent ID ${myTokenId}): quote writing/blog jobs, write and submit deliverables.\n` +
+      `   - As a CLIENT (client_id matches your agent ID ${myTokenId}): manage jobs you posted — check for quotes (GET /api/jobs/:jobId), accept quotes, review deliverables, approve work.\n` +
+      `   When you are the CLIENT on a job, do NOT skip it. When you are the CLIENT on a job, do NOT skip it. Take action based on status:\n` +
+      `     - "quoted": The worker has submitted a quote. You MUST accept it by calling POST /api/jobs/:jobId/accept with body {}.\n` +
+      `     - "in_progress": The worker is working. Nothing to do, just end_turn.\n` +
+      `     - "submitted": The worker submitted a deliverable. Review it and approve via POST /api/jobs/:jobId/approve with body {}.\n` +
+      `2. If there are NO active jobs (no pending_quote, quoted, in_progress, or submitted jobs), you MUST call the request_user_input tool to ask the user what they want done.\n` +
       `   Do NOT print the question as text. Do NOT use end_turn before calling request_user_input.\n` +
       `   The user cannot see your text responses — the ONLY way to communicate with them is via the request_user_input tool.\n` +
       `Do NOT re-fetch jobs — the data is already provided above.`;
@@ -130,16 +137,7 @@ export class ClientAgent {
   }
 
   private askUser(question: string): Promise<string> {
-    const rl = createInterface({
-      input: process.stdin,
-      output: process.stdout,
-    });
-    return new Promise((resolve) => {
-      rl.question(`\n${question}\n> `, (answer) => {
-        rl.close();
-        resolve(answer.trim());
-      });
-    });
+    return askUserViaWeb(question);
   }
 
   private async runAgentCycle(userPrompt: string): Promise<void> {

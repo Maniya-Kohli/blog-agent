@@ -42,7 +42,7 @@ async function main() {
   const aiModel = process.env.AI_MODEL;
 
   const wallet = new Wallet(privateKey);
-  const authHeaders = generateAuthHeaders(wallet);
+  const authHeaders = await generateAuthHeaders(wallet);
   log.boot(`Wallet:      ${wallet.address}`);
   log.boot(`X-Timestamp: ${authHeaders["X-Timestamp"]}`);
   log.boot(`X-Signature: ${authHeaders["X-Signature"]}`);
@@ -70,8 +70,14 @@ async function main() {
     log.warn("WEBHOOK_SECRET not set — webhook server disabled.");
   }
 
-  // Run the initial startup cycle
-  await client.run();
+  // Run initial startup cycle, then let webhooks drive subsequent actions.
+  // After each cycle, wait before polling again to avoid rate limits.
+  const pollInterval = parseInt(process.env.POLL_INTERVAL_MS ?? "30000", 10);
+  while (true) {
+    await client.run();
+    log.boot(`Agent cycle complete. Waiting ${pollInterval / 1000}s before next cycle...`);
+    await new Promise((resolve) => setTimeout(resolve, pollInterval));
+  }
 }
 
 main().catch((err) => {
